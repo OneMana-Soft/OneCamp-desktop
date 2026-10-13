@@ -9,11 +9,16 @@
 //! - The setup page (bundled) may call `open_workspace`; nothing remote may.
 //! - The workspace's origin may call the notification plugin, granted at run
 //!   time once its address is known, and nothing else.
+//! - On Linux, the workspace's origin may use the camera, the microphone and
+//!   screen capture. No other page may, and no page gets any other permission
+//!   (calls.rs). macOS and Windows ask the person themselves.
 //! - Any window a page tries to open goes to the system browser, so links in
 //!   messages never turn into app windows with app privileges.
 
 use std::sync::Mutex;
 
+#[cfg(target_os = "linux")]
+mod calls;
 mod dictation;
 
 use tauri::{
@@ -206,7 +211,7 @@ pub fn run() {
             };
 
             let opener = handle.clone();
-            WebviewWindowBuilder::new(app, MAIN, start)
+            let builder = WebviewWindowBuilder::new(app, MAIN, start)
                 .title("OneCamp")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(880.0, 560.0)
@@ -221,8 +226,26 @@ pub fn run() {
                 // Top-level navigation stays in the app: signing in goes
                 // through Google, an SSO provider or GitHub and comes back.
                 // Only web addresses and the bundled page are loaded.
-                .on_navigation(|url| matches!(url.scheme(), "http" | "https" | "tauri" | "asset" | "about"))
-                .build()?;
+                .on_navigation(|url| matches!(url.scheme(), "http" | "https" | "tauri" | "asset" | "about"));
+
+            // Calls on Linux: WebKitGTK refuses the camera and the microphone
+            // unless the app answers, and the answer is yes only for the saved
+            // workspace's own pages (calls.rs).
+            #[cfg(target_os = "linux")]
+            let shown = calls::ShownPage::default();
+            #[cfg(target_os = "linux")]
+            let builder = {
+                let (handle, shown) = (handle.clone(), shown.clone());
+                builder.on_permission_request(move |_, kind| {
+                    calls::decide(saved_workspace(&handle).as_ref(), shown.get().as_ref(), kind)
+                })
+            };
+            #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+            let window = builder.build()?;
+            #[cfg(target_os = "linux")]
+            if let Err(e) = calls::enable(&window, shown) {
+                eprintln!("could not switch on calls in the window: {e}");
+            }
 
             let open = MenuItem::with_id(app, "open", "Open OneCamp", true, None::<&str>)?;
             let change = MenuItem::with_id(app, "change", "Change workspace…", true, None::<&str>)?;

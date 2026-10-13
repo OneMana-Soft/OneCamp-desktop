@@ -38,6 +38,14 @@ checksum. While it listens, the tray icon says **OneCamp is listening…**.
 It needs a Mac with Apple silicon, or Windows or Linux on x64 or ARM. On an
 Intel Mac, dictation uses your workspace's speech engine when it has one.
 
+### Calls on Linux
+
+On Linux the app lets your workspace use your camera and microphone, and
+capture your screen where your desktop offers screen sharing (PipeWire and the
+desktop portal). A call itself needs WebRTC, and Debian, Ubuntu, Fedora and
+Arch build the system's web engine (WebKitGTK) without it, so on those, join
+calls from your browser. Where WebKitGTK has WebRTC, calls work in the app.
+
 The installers are not yet code-signed. Windows may show "Windows protected
 your PC": choose **More info**, then **Run anyway**. On a Mac, if it says the
 app cannot be opened, right-click it and choose **Open**.
@@ -54,6 +62,12 @@ pnpm build    # installers in src-tauri/target/release/bundle
 cd src-tauri && cargo test
 ```
 
+On Linux, `tests/linux-calls/run.sh` checks calls end to end: it runs the app
+under Xvfb with WebKitGTK's fake camera and microphone and checks that your
+workspace can use them and another site cannot. It needs `xvfb`, `dbus` and the
+GStreamer plugins listed in `.github/workflows/ci.yml`, which runs it on every
+push to main.
+
 Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 
 ## Security
@@ -61,6 +75,9 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 - Only the bundled setup page may change which workspace the app opens.
 - Your workspace's pages may show notifications and use on-device dictation,
   and can do nothing else through the app. No other site gets either.
+- Calls: on Windows and macOS the system asks you before a page may use your
+  camera or microphone. On Linux the app decides: your workspace's pages may
+  use the camera, the microphone and screen sharing, and no other site may.
 - Any new window a page asks for opens in your browser instead.
 - Updates are signed, and the app refuses one whose signature does not match.
 

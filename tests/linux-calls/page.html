@@ -1,0 +1,196 @@
+<!doctype html>
+<!--
+  The smoke test's stand-in workspace (run.sh). Served on http://localhost:PORT/
+  it is the workspace; on http://127.0.0.1:PORT/ it is another origin in the
+  same window; then back on the workspace's /extras, the steps run.sh only
+  prints. It reports each step to the server that served it.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>OneCamp calls smoke test</title>
+<style>
+  body { font: 15px/1.4 sans-serif; margin: 16px; }
+  video { width: 320px; height: 240px; background: #222; }
+  #share { position: fixed; inset: 0; font-size: 28px; display: none; }
+  pre { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1 id="role"></h1>
+<video id="me" autoplay muted playsinline></video>
+<video id="them" autoplay muted playsinline></video>
+<button id="share">Share screen (the test clicks here)</button>
+<pre id="log"></pre>
+<script>
+const role = location.hostname === "localhost" ? "workspace" : "other";
+document.getElementById("role").textContent = role + " " + location.origin;
+
+async function report(step, data) {
+  document.getElementById("log").textContent += step + ": " + JSON.stringify(data) + "\n";
+  await fetch("/report", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role, origin: location.origin, step, ...data }),
+  });
+}
+
+function features() {
+  const md = navigator.mediaDevices;
+  return {
+    secureContext: window.isSecureContext,
+    RTCPeerConnection: typeof window.RTCPeerConnection,
+    mediaDevices: typeof md,
+    getUserMedia: typeof md?.getUserMedia,
+    getDisplayMedia: typeof md?.getDisplayMedia,
+    MediaRecorder: typeof window.MediaRecorder,
+    userAgent: navigator.userAgent,
+  };
+}
+
+async function devices() {
+  try {
+    return (await navigator.mediaDevices.enumerateDevices()).map((d) => ({ kind: d.kind, label: d.label, hasId: !!d.deviceId }));
+  } catch (e) {
+    return String(e);
+  }
+}
+
+async function capture(how, constraints) {
+  try {
+    const stream = await navigator.mediaDevices[how](constraints);
+    return { ok: true, stream, tracks: stream.getTracks().map((t) => ({ kind: t.kind, label: t.label, state: t.readyState })) };
+  } catch (e) {
+    return { ok: false, error: e && e.name, message: e && e.message };
+  }
+}
+
+const plain = ({ stream, ...rest }) => rest;
+const stop = (r) => r.stream && r.stream.getTracks().forEach((t) => t.stop());
+
+// A call between two peer connections in this page: the tracks go out through
+// one and must arrive, with bytes, at the other.
+async function loopback(stream) {
+  if (typeof window.RTCPeerConnection !== "function") return { ok: false, why: "no RTCPeerConnection" };
+  const a = new RTCPeerConnection(), b = new RTCPeerConnection();
+  a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate).catch(() => {});
+  b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate).catch(() => {});
+  const received = [];
+  const arrived = new Promise((resolve) => {
+    b.ontrack = (e) => {
+      received.push(e.track.kind);
+      if (e.track.kind === "video") document.getElementById("them").srcObject = new MediaStream([e.track]);
+      if (received.length === stream.getTracks().length) resolve();
+    };
+  });
+  const connected = new Promise((resolve) => {
+    const check = () => ["connected", "completed"].includes(b.iceConnectionState) && resolve();
+    b.oniceconnectionstatechange = check;
+    check();
+  });
+  stream.getTracks().forEach((t) => a.addTrack(t, stream));
+  try {
+    const offer = await a.createOffer();
+    await a.setLocalDescription(offer);
+    await b.setRemoteDescription(offer);
+    const answer = await b.createAnswer();
+    await b.setLocalDescription(answer);
+    await a.setRemoteDescription(answer);
+    await Promise.race([
+      Promise.all([arrived, connected]),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timed out after 20 s")), 20000)),
+    ]);
+    await new Promise((r) => setTimeout(r, 2000));
+    let bytesReceived = 0;
+    (await b.getStats()).forEach((s) => { if (s.type === "inbound-rtp") bytesReceived += s.bytesReceived || 0; });
+    return { ok: bytesReceived > 0, ice: b.iceConnectionState, received, bytesReceived };
+  } catch (e) {
+    return { ok: false, ice: b.iceConnectionState, received, error: String(e) };
+  } finally {
+    a.close();
+    b.close();
+  }
+}
+
+// What a video clip records (MediaRecorder, in the first type the web app's
+// lib/clips/clip.ts would pick): the stream for a second and a half.
+const CLIP_TYPES = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
+async function record(stream) {
+  if (typeof window.MediaRecorder !== "function") return { ok: false, why: "no MediaRecorder" };
+  try {
+    const mimeType = CLIP_TYPES.find((t) => MediaRecorder.isTypeSupported(t));
+    if (!mimeType) return { ok: false, why: "none of the clip types is supported" };
+    const r = new MediaRecorder(stream, { mimeType });
+    const chunks = [];
+    r.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
+    const stopped = new Promise((resolve) => (r.onstop = resolve));
+    r.start(500);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    r.stop();
+    await Promise.race([stopped, new Promise((resolve) => setTimeout(resolve, 5000))]);
+    const bytes = chunks.reduce((n, c) => n + c.size, 0);
+    return { ok: bytes > 0, mimeType: r.mimeType, bytes };
+  } catch (e) {
+    return { ok: false, error: e && e.name, message: e && e.message };
+  }
+}
+
+// getDisplayMedia needs a click. run.sh clicks the window when it sees
+// "screen-ready"; without a click within 15 s this reports that it was not tried.
+function screenShare() {
+  if (typeof navigator.mediaDevices?.getDisplayMedia !== "function") return Promise.resolve({ tried: false, why: "no getDisplayMedia" });
+  const button = document.getElementById("share");
+  button.style.display = "block";
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { button.style.display = "none"; resolve({ tried: false, why: "no click" }); }, 15000);
+    button.onclick = async () => {
+      clearTimeout(timer);
+      button.style.display = "none";
+      const r = await capture("getDisplayMedia", { video: true });
+      stop(r);
+      resolve({ tried: true, ...plain(r) });
+    };
+    report("screen-ready", {});
+  });
+}
+
+const here = (host, path) => "http://" + host + ":" + location.port + path;
+
+async function main() {
+  if (role === "workspace" && location.pathname.startsWith("/extras")) {
+    // What run.sh only prints, last, so that one that hangs (stopping the
+    // tracks after a failed recording can) can't hold up the checks.
+    const media = await capture("getUserMedia", { audio: true, video: true });
+    if (media.ok) {
+      document.getElementById("me").srcObject = media.stream;
+      await report("record", await record(media.stream));
+      await report("webrtc", await loopback(media.stream));
+      stop(media);
+    }
+    await report("done", {});
+    return;
+  }
+  await report("features", features());
+  if (role === "workspace") {
+    await report("devices-before", { devices: await devices() });
+    const media = await capture("getUserMedia", { audio: true, video: true });
+    await report("getUserMedia", plain(media));
+    if (media.ok) {
+      await report("devices-after", { devices: await devices() });
+      stop(media);
+    }
+    await report("screen", await screenShare());
+    // The same window, now on another origin.
+    location.href = here("127.0.0.1", "/");
+  } else {
+    const media = await capture("getUserMedia", { audio: true, video: true });
+    stop(media);
+    await report("getUserMedia", plain(media));
+    await report("core-done", {});
+    location.href = here("localhost", "/extras");
+  }
+}
+main().catch((e) => report("crash", { error: String(e && e.stack || e) }));
+</script>
+</body>
+</html>

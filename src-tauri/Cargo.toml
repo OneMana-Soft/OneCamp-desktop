@@ -1,6 +1,6 @@
 [package]
 name = "onecamp-desktop"
-version = "1.1.0"
+version = "1.1.1"
 description = "OneCamp for the desktop"
 authors = ["OneMana Solutions (OPC) Private Limited"]
 license = "MIT"
@@ -37,6 +37,18 @@ sha2 = "0.10"
 flate2 = "1"
 tar = "0.4"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+
+# Calls on Linux (src/calls.rs): the WebKitGTK bindings Tauri already uses, for
+# the window's media settings. enable-webrtc needs WebKitGTK 2.38; the app
+# already needs 2.40 (Tauri turns on wry's linux-body).
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "2.0", features = ["v2_38"] }
+
+[features]
+# Test builds only, never a release: WebKit's fake camera and microphone stand
+# in for real ones, so CI can check calls on a machine with neither
+# (tests/linux-calls/run.sh).
+mock-capture = []
 
 [profile.release]
 codegen-units = 1

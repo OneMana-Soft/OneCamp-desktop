@@ -1,0 +1,52 @@
+# Checks every push to main and every pull request on Linux: the unit tests,
+# and calls in the app end to end (tests/linux-calls/run.sh): the app under
+# Xvfb, with WebKitGTK's fake camera and microphone, must let its workspace use
+# them and refuse another origin. Releases are built by release.yml.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    # The same system the Linux release is built on (release.yml).
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libasound2-dev patchelf
+          # For the calls test: a display, a session bus, WebKitGTK's media
+          # and WebRTC plugins, the screen-share click and screenshots.
+          sudo apt-get install -y xvfb xauth dbus xdotool imagemagick \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Unit tests
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Calls in the app
+        env:
+          OUT: ${{ runner.temp }}/linux-calls
+        run: tests/linux-calls/run.sh
+
+      - name: Keep what the calls test saw
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-calls
+          path: ${{ runner.temp }}/linux-calls
+          if-no-files-found: ignore
