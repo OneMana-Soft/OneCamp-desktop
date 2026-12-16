@@ -34,6 +34,31 @@ app: `onecamp://open/app/chat/…` is your workspace's `/app/chat/…`.
 The app holds no copy of OneCamp: it opens your workspace, so it always matches
 the version your server runs. Links to other sites open in your browser.
 
+### Tabs
+
+Open pages in tabs, each with its own Back and Forward, in a slim strip above
+the app. Tabs come from your workspace's web app, so they show once your server
+runs a version that has them.
+
+| | Windows and Linux | macOS |
+|---|---|---|
+| New tab on this page | Ctrl+T | ⌘T |
+| Close this tab | Ctrl+W | ⌘W |
+| Next / previous tab | Ctrl+Tab / Ctrl+Shift+Tab, or Ctrl+PageDown / Ctrl+PageUp | Ctrl+Tab / Ctrl+Shift+Tab |
+| Tab 1 to 8 / the last tab | Ctrl+1 to Ctrl+8 / Ctrl+9 | ⌘1 to ⌘8 / ⌘9 |
+| Back / Forward in this tab | Alt+Left / Alt+Right, Ctrl+[ / Ctrl+], or the mouse's side buttons | ⌥← / ⌥→, ⌘[ / ⌘] |
+| Open a link in a new tab | Ctrl+click or middle-click it (add Shift to go to it) | ⌘-click or middle-click it (add Shift to go to it) |
+
+Right-click a tab to pin, duplicate or close it, or to close the others. A
+pinned tab sits at the left as its icon, and you unpin it before closing it; a
+link or a notification you open while on it opens in a new tab. The last tab
+always stays, and there can be up to 20.
+
+Your tabs are kept on this computer for this workspace and for you alone, come
+back as you left them when you open the app again, and are deleted when you
+sign out. During a call the strip steps aside, and in a window narrower than
+640 pixels it hides.
+
 ### Dictation that stays on your computer
 
 In the app, **Dictate** (the microphone in the AI panel, or in the composer's
@@ -55,9 +80,12 @@ desktop portal). A call itself needs WebRTC, and Debian, Ubuntu, Fedora and
 Arch build the system's web engine (WebKitGTK) without it, so on those, join
 calls from your browser. Where WebKitGTK has WebRTC, calls work in the app.
 
-The installers are not yet code-signed. Windows may show "Windows protected
-your PC": choose **More info**, then **Run anyway**. On a Mac, if it says the
-app cannot be opened, right-click it and choose **Open**.
+The Windows installer is not yet code-signed: Windows may show "Windows
+protected your PC"; choose **More info**, then **Run anyway**. The Mac app is
+signed, but not notarized by Apple, so the first time you open it macOS says it
+cannot check it: choose **Done**, then in **System Settings → Privacy &
+Security** choose **Open Anyway** beside OneCamp (on macOS 14 and earlier,
+right-click the app and choose **Open**).
 
 ## Building
 

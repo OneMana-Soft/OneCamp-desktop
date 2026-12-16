@@ -6,6 +6,7 @@
 #
 # Secrets: TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD if the key has one) sign
 # the updates. Without them the app cannot verify an update and refuses it.
+# The Mac app is code-signed ad hoc, which needs no secret (tauri.conf.json).
 name: release
 
 on:
@@ -75,3 +76,22 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
           args: ${{ matrix.args }}
+
+      # The Mac app is signed ad hoc (bundle.macOS.signingIdentity "-" in
+      # tauri.conf.json): free and sealed, so Apple silicon opens it after one
+      # approval, but not notarized. This fails the run when a .app came out
+      # unsigned or with a broken seal; its files are already on the release
+      # by then, so delete those before anyone downloads them. A Developer ID
+      # would change "adhoc" below.
+      - name: Check the Mac app's signature
+        if: startsWith(matrix.platform, 'macos')
+        run: |
+          shopt -s nullglob
+          apps=(src-tauri/target/*/release/bundle/macos/*.app)
+          if [ ${#apps[@]} -eq 0 ]; then echo "No .app was built"; exit 1; fi
+          for app in "${apps[@]}"; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            info=$(codesign -dv "$app" 2>&1)
+            echo "$info"
+            grep -q '^Signature=adhoc' <<<"$info"
+          done
