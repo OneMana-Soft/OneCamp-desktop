@@ -20,7 +20,16 @@ tray icon that keeps it running so messages still reach you.
    **Try the live demo**.
 2. Sign in as usual. Google and single sign-on work inside the app.
 3. Closing the window keeps OneCamp in the tray. To quit, use the tray icon's
-   menu. **Change workspace…** and **Check for updates** are there too.
+   menu. **Open at login** (off until you tick it; OneCamp then starts in the
+   tray), **Change workspace…** and **Check for updates** are there too.
+
+What's unread shows on the app's icon: a count on the dock on macOS and on a
+Linux dock that reads Unity's launcher count (libunity installed), a dot on the
+Windows taskbar, and in the tray icon's tooltip where the system shows one. Clicking a notification opens
+what it's about (on macOS, coming back to the window soon after one does).
+
+Links that start `onecamp://open/app/` open that page of your workspace in the
+app: `onecamp://open/app/chat/…` is your workspace's `/app/chat/…`.
 
 The app holds no copy of OneCamp: it opens your workspace, so it always matches
 the version your server runs. Links to other sites open in your browser.
@@ -73,8 +82,13 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 ## Security
 
 - Only the bundled setup page may change which workspace the app opens.
-- Your workspace's pages may show notifications and use on-device dictation,
-  and can do nothing else through the app. No other site gets either.
+- Your workspace's pages may show notifications, set the unread count and use
+  on-device dictation, and can do nothing else through the app. No other site
+  gets any of these.
+- An `onecamp://` link only ever opens a page under `/app/` of your own
+  workspace. Any other link is refused: another path, host or site, `..`, a
+  port or a user. It never reaches your browser or a shell, and your
+  workspace's own access rules decide what the page shows.
 - Calls: on Windows and macOS the system asks you before a page may use your
   camera or microphone. On Linux the app decides: your workspace's pages may
   use the camera, the microphone and screen sharing, and no other site may.

@@ -467,9 +467,7 @@ pub fn dictation_cancel(app: AppHandle, state: State<'_, Dictation>) {
 /// The workspace page can open the microphone, so the app says so where the
 /// person can see it whatever the page shows: on the tray icon.
 fn listening(app: &AppHandle, on: bool) {
-    if let Some(tray) = app.tray_by_id("main") {
-        let _ = tray.set_tooltip(Some(if on { "OneCamp is listening…" } else { "OneCamp" }));
-    }
+    crate::tray_status(app, |s| s.listening = on);
 }
 
 /// Points `ort` at the downloaded library, once per run.

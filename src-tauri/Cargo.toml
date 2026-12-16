@@ -19,9 +19,12 @@ tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-store = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
-tauri-plugin-single-instance = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-window-state = "2"
 tauri-plugin-updater = "2"
+# onecamp:// links (src/links.rs) and "Open at login" in the tray menu.
+tauri-plugin-deep-link = "2"
+tauri-plugin-autostart = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
@@ -43,6 +46,11 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 # already needs 2.40 (Tauri turns on wry's linux-body).
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "2.0", features = ["v2_38"] }
+
+# Notices that open their page when clicked (src/notices.rs): the library the
+# notification plugin raises them with, whose handle reports the click.
+[target.'cfg(any(target_os = "linux", windows))'.dependencies]
+notify-rust = "4.11"
 
 [features]
 # Test builds only, never a release: WebKit's fake camera and microphone stand
